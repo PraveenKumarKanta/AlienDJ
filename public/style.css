@@ -782,3 +782,53 @@ dialog {
     font-size: 19px;
   }
 }
+.awake {
+  margin-left: auto;
+  border: 1px solid #b9a9e3;
+  border-radius: 20px;
+  gap: 6px;
+  padding: 7px 11px;
+  font-size: 12px;
+  letter-spacing: 0;
+  font-weight: 650;
+}
+.awake svg {
+  width: 16px;
+  height: 16px;
+}
+.awake[aria-pressed="true"] {
+  background: #ede7ff;
+  color: #5931bc;
+}
+button.awake:is(
+    [data-status="active"],
+    [data-status="fallback"]
+  )[aria-pressed="true"] {
+  background: #d6ffa3;
+  color: #264708;
+  border-color: #94c465;
+}
+button.awake[data-status="blocked"][aria-pressed="true"] {
+  background: #ffe5ba;
+  color: #773b0e;
+  border-color: #d29c50;
+}
+.dark button.awake[data-status="idle"][aria-pressed="true"] {
+  background: #43306b;
+  color: #f2ecff;
+}
+@media (max-width: 480px) {
+  .card h2:has(.awake) {
+    flex-wrap: wrap;
+    gap: 6px;
+    font-size: 19px;
+  }
+  .awake {
+    padding: 7px 8px;
+    font-size: 11px;
+  }
+  .awake svg {
+    width: 14px;
+    height: 14px;
+  }
+}

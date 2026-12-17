@@ -47,13 +47,17 @@ The moon or sun toggles a locally saved theme. A green Up Next badge means the n
 
 ## Screen locking
 
+Keep awake is enabled by default on the host. Start playback and leave the player or MusicAlien visible. **Screen awake** means the browser granted a screen wake lock. Pausing, ending playback, or leaving the page releases the request. Returning to the player requests it again if music is playing. Tap the monitor button to toggle the setting for this device.
+
+On a local Wi-Fi HTTP address the browser may not offer a native wake lock. **Keep awake · fallback** means a muted inline video is running to discourage automatic sleep. It does not guarantee that the display stays on. Use localhost on the computer running the server or HTTPS for the native wake lock. If the browser denies or releases it, tap **Retry wake lock**. Manually locking the device can still suspend browser audio. When a hidden media player is interrupted, AlienDJ tries to preserve the position and resume when you return.
+
 The host sends the mixed audio to a persistent media player and requests playback mode where supported. Supported lock screens can show track information and play, pause, skip or seek. During a temporary network outage the host continues with buffered audio and reconciles track changes when it reconnects. A guest can lock their phone without stopping the host.
 
-On Windows the server requests that the system stay awake during playback. The display can turn off and the PC can lock. The request ends when playback stops or the server exits. A disconnected host has a 90-second grace period. Manual sleep, shutdown, closing the tab, or a mobile OS suspending the browser can still interrupt playback. For longer sessions use the PC as host and phones as guests.
+On Windows the server requests that the system stay awake during playback. The separate browser wake lock keeps the display on while the host page is visible and playing, subject to device policy. The request ends when playback stops or the server exits. A disconnected host has a 90-second grace period. Manual sleep, shutdown, closing the tab, or a mobile OS suspending the browser can still interrupt playback. For longer sessions use the PC as host and phones as guests.
 
 ## Setup and testing
 
-For a source checkout, use Node 24, Python 3.10+, FFmpeg and npm ci. Install requirements.txt in a virtual environment. Set ALIENDJ_PYTHON and ALIENDJ_FFMPEG to absolute paths if they are outside PATH. No separate MusicAlien checkout is needed. The bridge adapts the MusicAlien catalog, metadata tagging and conversion code. Run npm test with the server running and Chrome installed. The test renders audio offline, exercises two browser sessions and checks live search. Search and downloads depend on provider access. A provider can reject downloads even when search works.
+For a source checkout, use Node 24, Python 3.10+, FFmpeg and npm ci. Install requirements.txt in a virtual environment. Set ALIENDJ_PYTHON and ALIENDJ_FFMPEG to absolute paths if they are outside PATH. No separate MusicAlien checkout is needed. The bridge adapts the MusicAlien catalog, metadata tagging and conversion code. Run npm test with the server running and Chrome installed. Run `node wake.test.js` to exercise the screen wake lock, Wi-Fi fallback and simulated interruptions. The main test renders audio offline, exercises two browser sessions and checks live search. Search and downloads depend on provider access. A provider can reject downloads even when search works.
 
 Party state is in memory. Server restart ends parties. Imported files stay in the host tab, so refreshing loses access to those files. Online audio is staged in temporary folders on the server. Rooms expire 30 minutes after everyone leaves while the server is running. Abrupt shutdown may leave temporary files behind. Keep sets modest as decoded audio is held in browser memory.
 

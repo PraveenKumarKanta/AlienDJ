@@ -1,4 +1,9 @@
-let player, output, lastId, lastPosition;
+import { setPlaying } from "./awake";
+let player,
+  output,
+  lastId,
+  lastPosition,
+  intended = false;
 const session = navigator.mediaSession;
 export function configure(ctx, controls) {
   try {
@@ -24,8 +29,14 @@ export function configure(ctx, controls) {
     output = ctx.createGain();
     output.connect(sink);
     player.addEventListener("pause", () => {
-      if (player?.paused && lastId && session?.playbackState === "playing")
-        controls.pause();
+      if (!player?.paused || !intended) return;
+      // An OS interruption is distinct from an explicit MediaSession pause.
+      // Freeze the decks if the media sink goes away so no music is skipped.
+      if (document.hidden || ctx.state === "interrupted") {
+        if (ctx.state === "running") ctx.suspend().catch(() => {});
+        return;
+      }
+      controls.pause();
     });
   } catch {
     output = null;
@@ -47,6 +58,8 @@ export function sink(ctx) {
   return output || ctx.destination;
 }
 export function media(t, playing, pos) {
+  intended = playing;
+  setPlaying(playing);
   if (!playing && player && !player.paused) player.pause();
   if (!session) return;
   try {

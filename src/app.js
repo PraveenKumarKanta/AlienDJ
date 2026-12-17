@@ -33,10 +33,12 @@ import {
   LogOut,
   SlidersHorizontal,
 } from "lucide";
-import { Moon, Sun, RefreshCw } from "lucide";
+import { paintAwake, toggleAwake } from "./awake";
+import { Moon, Sun, RefreshCw, Monitor } from "lucide";
 import { picker, attachPicker } from "./avatars";
 import { analyze, plan, Deck, demo, autoPlan } from "./audio";
 const icons = {
+  Monitor,
   Moon,
   Sun,
 
@@ -627,7 +629,7 @@ function render() {
   const t = current(),
     n = next();
   main.innerHTML = `<div class="toolbar">${button("library", "Search", "MusicAlien", "pill")}<span>${icon("Users")}${state.members.length} · ${!joined ? "Disconnected" : !state.online ? "Host offline" : host ? "Hosting" : "Guest"}</span></div>
- <div class="grid"><section class="card"><h2>${icon("AudioLines")} Now Playing</h2>
+ <div class="grid"><section class="card"><h2>${icon("AudioLines")} Now Playing${host ? button("awake", "Monitor", "<span>Keep awake</span>", "awake") : ""}</h2>
  ${t ? `<div class="row">${info(t)}<small>${t.bpm} BPM</small></div><canvas id="wave"></canvas><div class="spread"><small id="elapsed"></small><small>${time(t.end)}</small></div>` : `<div class="empty"><img src="/dj.svg"><h3>${n ? "Preparing your first track" : "Your decks are ready"}</h3><p>${n ? "Playback unlocks after processing." : "Add music to get the party started."}</p>${button("library", "Plus", "Add music", "big primary")}</div>`}
  ${t ? `${host ? '<div class="controls">' : ""}${host ? button("play", state.playing ? "Pause" : "Play", "", "round", 'aria-label="Play or pause"') + ib("skip", "SkipForward", "Skip track") : ""}${host ? button("mix", "SlidersHorizontal", '<span id="mixtext">Mix now</span>', "big primary", !host || !n?.ready || (pending && deck.pos >= pending.at) ? "disabled" : "") : ""}${host ? "</div>" : ""}<div class="next"><div class="spread"><small>UP NEXT</small>${n?.ready ? '<small class="bpm ' + (Math.abs(n.bpm - t.bpm) <= t.bpm * 0.024 ? "match" : "") + '">' + n.bpm + " BPM</small>" : ""}</div>${n ? `<div class="row">${info(n)}${n.ready ? time(n.end - n.start) : n.failed ? "Failed" : progress(n)}</div>${n.ready ? '<canvas id="next"></canvas>' : ""}` : "<p>No track queued yet</p>"}</div>` : ""}</section>
  <div class="side"><div class="attendance">${guests()}${!host ? button("sync", "RefreshCw", "Sync", "sync") : ""}</div><section class="card queue"><h2>${icon("Music2")} Queue <small>${state.queue.length} · <span id="queueTime">${queueTime()}</span></small>${ib("library", "Plus", "Add music")}</h2>
@@ -645,6 +647,7 @@ function render() {
  }
  </section></div></div>`;
   paint();
+  paintAwake();
   tick();
   if (host && t)
     $("#wave").onclick = (e) => {
@@ -804,6 +807,8 @@ document.addEventListener("click", async (e) => {
     row = el.closest("[data-id]"),
     id = row?.dataset.id;
   switch (a) {
+    case "awake":
+      return toggleAwake();
     case "theme":
       document.documentElement.classList.toggle("dark");
       localStorage.djTheme = dark() ? "dark" : "light";
