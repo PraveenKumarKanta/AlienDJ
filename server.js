@@ -20,22 +20,25 @@ const port = Number(process.env.PORT || 3852),
     )?.address;
 const origin =
   process.env.PUBLIC_URL || "http://" + (ip || "localhost") + ":" + port;
-const bundle = require("fs").existsSync("client.bundle.js")
-  ? null
-  : require("esbuild").buildSync({
-      write: false,
-      entryPoints: ["src/app.js"],
-      bundle: true,
-      outfile: "public/app.js",
-      minify: true,
-    });
-app.get("/app.js", (_, res) =>
-  !bundle
-    ? res.sendFile(path.join(__dirname, "client.bundle.js"))
-    : res
-        .type("application/javascript")
-        .send(Buffer.from(bundle.outputFiles[0].contents)),
-);
+// Source installs can update the client without restarting in-memory parties.
+const packaged = require("fs").existsSync("client.bundle.js");
+if (packaged) {
+  app.get("/player.js", (_, res) =>
+    res.sendFile(path.join(__dirname, "client.bundle.js")),
+  );
+}
+async function prepareClient() {
+  if (packaged) return;
+  const client = await require("esbuild").context({
+    entryPoints: ["src/app.js"],
+    bundle: true,
+    outfile: "public/player.js",
+    minify: true,
+  });
+  await client.rebuild();
+  await client.watch();
+  http.once("close", () => client.dispose());
+}
 app.use(express.static("public"));
 const emojiList = require("emojibase-data/en/data.json")
   .flatMap((e) => [e, ...(e.skins || [])])
@@ -463,7 +466,9 @@ io.on("connection", (s) => {
     }, 1800000).unref();
   });
 });
-http.listen(port, "0.0.0.0", () => console.log("AlienDJ", origin));
+prepareClient().then(() => {
+  http.listen(port, "0.0.0.0", () => console.log("AlienDJ", origin));
+});
 function openBrowser() {
   if (!process.argv.includes("--open")) return;
   const url = "http://localhost:" + port;

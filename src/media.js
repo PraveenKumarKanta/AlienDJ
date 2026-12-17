@@ -1,6 +1,6 @@
 import { setPlaying } from "./awake";
+export let spectrum;
 let player,
-  output,
   lastId,
   lastPosition,
   intended = false;
@@ -15,6 +15,10 @@ export function configure(ctx, controls) {
         session.setActionHandler(name, handler);
       } catch {}
     }
+  spectrum = ctx.createAnalyser();
+  spectrum.fftSize = 2048;
+  spectrum.smoothingTimeConstant = 0.55;
+  spectrum.connect(ctx.destination);
   if (
     !ctx.createMediaStreamDestination ||
     !("srcObject" in HTMLMediaElement.prototype)
@@ -26,8 +30,8 @@ export function configure(ctx, controls) {
     player.setAttribute("playsinline", "");
     player.srcObject = sink.stream;
     document.body.append(player);
-    output = ctx.createGain();
-    output.connect(sink);
+    spectrum.disconnect();
+    spectrum.connect(sink);
     player.addEventListener("pause", () => {
       if (!player?.paused || !intended) return;
       // An OS interruption is distinct from an explicit MediaSession pause.
@@ -39,23 +43,22 @@ export function configure(ctx, controls) {
       controls.pause();
     });
   } catch {
-    output = null;
+    spectrum.disconnect();
+    spectrum.connect(ctx.destination);
+    player = null;
   }
 }
 export function startOutput(ctx) {
   ctx.resume().catch(() => {});
-  if (output && player?.paused) {
+  if (player?.paused) {
     player.play().catch((err) => {
-      if (err.name === "AbortError" || !output) return;
-      output.disconnect();
-      output.connect(ctx.destination);
+      if (err.name === "AbortError" || !player) return;
+      spectrum.disconnect();
+      spectrum.connect(ctx.destination);
       player = null;
     });
   }
-  return output || ctx.destination;
-}
-export function sink(ctx) {
-  return output || ctx.destination;
+  return spectrum;
 }
 export function media(t, playing, pos) {
   intended = playing;

@@ -26,7 +26,7 @@ def make_payload():
         z.writestr('client.bundle.js', bundle)
         for f in [Path('server.js'), *Path('bridge').glob('*.js'), *Path('bridge').glob('*.py'),
                   *Path('public').glob('*')]:
-            if f.is_file() and f.name!='app.js':
+            if f.is_file() and f.name not in ('app.js', 'player.js'):
                 z.write(f)
         packages = json.loads(Path('package-lock.json').read_text())['packages']
         for folder,meta in packages.items():

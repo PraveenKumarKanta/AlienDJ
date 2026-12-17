@@ -101,7 +101,8 @@ const ib = (act, ic, title) =>
   );
 const time = (x) =>
   Math.floor(x / 60) + ":" + String(Math.floor(x % 60)).padStart(2, "0");
-import { configure, startOutput, sink, media } from "./media";
+import { visualize, readCover } from "./visualizer";
+import { spectrum, configure, startOutput, media } from "./media";
 let joined = false,
   replaying = false;
 const offlineAdvances = [],
@@ -346,18 +347,20 @@ async function load(t) {
   loading.add(t.id);
   try {
     const c = context();
-    const data =
-      t.source === "Demo"
-        ? demo(c, Number(t.url))
-        : await c.decodeAudioData(
-            await (
-              t.source === "File"
-                ? files.get(t.url)
-                : await fetch("/audio/" + state.code + "/" + t.id, {
-                    headers: { authorization: me.token },
-                  })
-            ).arrayBuffer(),
-          );
+    let data;
+    if (t.source === "Demo") data = demo(c, Number(t.url));
+    else {
+      const file =
+        t.source === "File"
+          ? files.get(t.url)
+          : await (
+              await fetch("/audio/" + state.code + "/" + t.id, {
+                headers: { authorization: me.token },
+              })
+            ).blob();
+      if (t.source !== "YouTube") readCover(t.id, file);
+      data = await c.decodeAudioData(await file.arrayBuffer());
+    }
     const a = analyze(data);
     buffers.set(t.id, data);
     analysis.set(t.id, a);
@@ -440,7 +443,7 @@ function schedule(seconds, automatic = false, blendSeconds = 16) {
         blendSeconds,
       );
   const when = ctx.currentTime + Math.max(0, p.at - deck.pos);
-  incoming = new Deck(ctx, buffers.get(n.id), p.start, when, sink(ctx));
+  incoming = new Deck(ctx, buffers.get(n.id), p.start, when, spectrum);
   incoming.id = n.id;
   incoming.fade(true, when, p.length);
   deck.fade(false, when, p.length);
@@ -620,7 +623,18 @@ function queueTime() {
   );
 }
 function render() {
-  document.body.className = "inside";
+  document.body.classList.add("inside");
+  if (host)
+    visualize(
+      current(),
+      state.items[incoming?.id] || next(),
+      spectrum,
+      !!deck,
+      () =>
+        pending && deck
+          ? (deck.pos - pending.at) / (pending.end - pending.at)
+          : 0,
+    );
   nav.innerHTML =
     themeButton() +
     button("invite", "QrCode", state.code, "help") +

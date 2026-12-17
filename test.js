@@ -121,6 +121,11 @@ const { chromium } = require("playwright"),
     );
     assert.equal(await h.locator(".face").textContent(), "👩🏽‍🚀");
     assert.equal(await g.locator("audio").count(), 0);
+    assert.equal(await g.locator("#visualizer").count(), 0);
+    await h.waitForSelector("#visualizer");
+    assert.deepEqual(await h.locator("#visualizer").boundingBox(), {
+      x: 0, y: 0, ...h.viewportSize(),
+    });
     await click(g, "sync");
     await g.waitForFunction(() =>
       document.querySelector("#toast").innerText.includes("Synced"),

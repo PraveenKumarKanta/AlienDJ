@@ -832,3 +832,156 @@ button.awake[data-status="blocked"][aria-pressed="true"] {
     height: 14px;
   }
 }
+
+#visualizer {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  pointer-events: none;
+  z-index: -1;
+}
+.visualizing:before {
+  display: none;
+}
+
+/* Scale the host tiles in layout so the queue and scroll area shrink with them. */
+.visualizing :is(.grid, section.library) {
+  zoom: 0.75;
+}
+.visualizing section.library {
+  width: 75%;
+}
+.visualizing main:has(> .grid) {
+  max-width: none;
+  padding-inline: 8px;
+}
+.visualizing .grid {
+  grid-template-columns: minmax(0, 554px) minmax(0, 494px);
+  justify-content: space-between;
+}
+@media (max-width: 800px) {
+  .visualizing .grid {
+    grid-template-columns: 1fr;
+  }
+  .visualizing .grid > .card {
+    width: min(554px, calc(100vw - 28px));
+  }
+  .visualizing .grid > .side {
+    width: min(494px, calc(100vw - 28px));
+    justify-self: end;
+  }
+}
+.visualizing {
+  --halo: white;
+  --line: #ffffffa6;
+  --stroke: #15112566;
+}
+.dark .visualizing {
+  --halo: #0c0619;
+  --line: #ffffff85;
+  --stroke: #120921aa;
+}
+.visualizing :is(main, header, dialog, button, input) {
+  text-shadow:
+    0 0 2px var(--halo),
+    0 0 4px var(--halo),
+    0 1px 7px var(--halo);
+  color: var(--ink);
+}
+.visualizing
+  :is(
+    section.card,
+    dialog,
+    .next,
+    .cover,
+    .item,
+    button:not(.people),
+    .card h2 .icon,
+    .bpm,
+    #search input,
+    .toolbar > span
+  ) {
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink);
+}
+.visualizing
+  :is(
+    section.card,
+    dialog,
+    .next,
+    .cover,
+    .toolbar > span,
+    .bpm,
+    button:not(.icon, .people)
+  ) {
+  border: 1px solid var(--line);
+  box-shadow: 0 0 0 1px var(--stroke);
+}
+.visualizing
+  :is(
+    .brand,
+    small:not(.bpm),
+    .duration,
+    p,
+    [data-act="drag"],
+    .card h2 > svg
+  ) {
+  color: var(--ink);
+}
+.visualizing :is(svg, #wave, #next, #trim) {
+  filter: drop-shadow(0 0 1px var(--halo)) drop-shadow(0 0 3px var(--halo));
+}
+.visualizing .toolbar > span {
+  padding: 8px 13px;
+  border-radius: 30px;
+  gap: 7px;
+}
+.visualizing
+  :is(
+    button.primary,
+    .tabs .active,
+    button.round,
+    .bpm.match,
+    button.awake[aria-pressed="true"]
+  ) {
+  border-width: 2px;
+  border-color: var(--green);
+}
+.visualizing .item {
+  border-color: var(--line);
+}
+.visualizing button.big.primary {
+  border-color: #b99aff;
+}
+.visualizing button:hover:not(:disabled) {
+  background: transparent;
+  outline: 2px solid var(--halo);
+}
+.visualizing dialog::backdrop {
+  background: transparent;
+  backdrop-filter: blur(12px);
+}
+.visualizing .grid small {
+  font-size: 15px;
+}
+.visualizing .grid .item {
+  font-size: 16px;
+}
+.visualizing .grid .item small {
+  font-size: 13px;
+}
+@media (max-width: 800px) {
+  .visualizing .grid .item {
+    font-size: 14px;
+  }
+  .visualizing .grid .item button {
+    min-width: 36px;
+    min-height: 36px;
+  }
+  .visualizing .grid h2 small {
+    font-size: 13px;
+  }
+}
