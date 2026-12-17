@@ -14,6 +14,10 @@ Use **Download raw file** on the GitHub file page. On Windows, double-click the 
 
 The first run downloads Node.js, standalone Python, FFmpeg, yt-dlp and Mutagen over HTTPS. The launcher checks SHA-256 hashes and caches the files under your user cache directory in AlienDJ. No administrator access is required. Later launches reuse those files. Keep the launcher open during playback. Stop the server by closing the Windows console or using Stop server on macOS.
 
+### Windows source option
+
+If the unsigned EXE is blocked, the source version also runs using a local Node.js 24 and Python 3.10+ installation. Open AlienDJ.cmd from the extracted repository. It installs the app dependencies and FFmpeg in the checkout, then starts the browser player.
+
 ## Linux
 
 Use a glibc-based 64-bit x86 or ARM distribution with Bash and Python 3.10 or later. Debian 12 and Ubuntu 22.04 or later are recommended. The setup script also handles Fedora and Arch package managers. Download the source ZIP and extract it, or clone this repository. Open a terminal in the project directory and run
