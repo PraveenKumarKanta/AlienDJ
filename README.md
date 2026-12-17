@@ -28,6 +28,17 @@ Use a glibc-based 64-bit x86 or ARM distribution with Bash and Python 3.10 or la
 
 If ZIP extraction removed the executable flag, use `bash setup.sh --start`. The script installs missing system tools with the package manager and may ask for sudo. It installs pinned Node.js and Python packages in .runtime and JavaScript packages in node_modules. Running `./setup.sh` alone installs without starting. For subsequent launches run `./start.sh`. Stop with Ctrl+C.
 
+## Android (Termux)
+
+Keep the checkout in your Termux home directory so symlinks and executable files work. For a fresh install, run `pkg install git -y` and `git clone https://github.com/PraveenKumarKanta/AlienDJ.git ~/AlienDJ` first. For an existing checkout, run `git -C ~/AlienDJ pull --ff-only` to get the latest setup script.
+
+```bash
+cd ~/AlienDJ
+bash setup.sh --start
+```
+
+Setup installs Termux's Node.js LTS, npm, Python, pip and FFmpeg. It relinks `.runtime/node` to `$PREFIX`, reinstalls the app dependencies and makes `start.sh` executable. Rerun setup to repair an older installation. For later launches use `./start.sh`.
+
 ## Start a party
 
 Open http://localhost:3852 on the host if the browser did not open automatically. The first browser that creates a party controls audio. Keep it open and connected to the speakers. Only run this server on a trusted local network. Guests can request downloads and change the queue. Avoid exposing the port to the internet.
