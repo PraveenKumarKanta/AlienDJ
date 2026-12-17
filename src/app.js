@@ -35,8 +35,10 @@ import {
 } from "lucide";
 import { paintAwake, toggleAwake } from "./awake";
 import {
-  Sparkles,
-  Image as StillImage,
+  Hexagon,
+  Speaker,
+  Waves,
+  Component,
   Moon,
   Sun,
   RefreshCw,
@@ -45,8 +47,13 @@ import {
 import { picker, attachPicker } from "./avatars";
 import { analyze, plan, Deck, demo, autoPlan } from "./audio";
 const icons = {
-  Sparkles,
-  Image: StillImage,
+  Classic: [
+    ...Hexagon,
+    ["path", { d: "M12 7v10M7.67 9.5l8.66 5M7.67 14.5l8.66-5" }],
+  ],
+  Speaker,
+  Waves,
+  Component,
   Monitor,
   Moon,
   Sun,
@@ -128,7 +135,9 @@ let state,
   incoming,
   pending,
   delay = 0,
-  source = "Both",
+  source = "YouTube",
+  showSaved = false,
+  libraryQuery = "",
   results = [],
   query = "",
   message = "",
@@ -142,23 +151,40 @@ document.documentElement.classList.toggle(
   localStorage.djTheme === "dark",
 );
 const motionPreference = matchMedia("(prefers-reduced-motion: reduce)");
-let effects =
-  localStorage.djVisualizer === undefined
-    ? !motionPreference.matches
-    : localStorage.djVisualizer === "on";
+function preferredVisualizer() {
+  if (localStorage.djVisualizer === "off" || motionPreference.matches)
+    return "off";
+  return ["classic", "geometric"].includes(localStorage.djVisualizer)
+    ? localStorage.djVisualizer
+    : "liquid";
+}
+const preferredWoofer = () =>
+  !motionPreference.matches && localStorage.djWoofer === "on";
+let visualMode = preferredVisualizer(),
+  woofer = preferredWoofer();
 motionPreference.addEventListener("change", () => {
-  effects = !motionPreference.matches && localStorage.djVisualizer !== "off";
+  visualMode = preferredVisualizer();
+  woofer = preferredWoofer();
   if (host && state) render();
 });
-function visualizerButton() {
-  const title = effects ? "Turn off visualizer" : "Turn on visualizer";
-  return button(
-    "visualizer",
-    effects ? "Sparkles" : "Image",
-    "",
-    "icon",
-    `aria-label="Visualizer" aria-pressed="${effects}" title="${title}"`,
-  );
+function visualizerButtons() {
+  return [
+    ["liquid", "Waves", "Liquid"],
+    ["geometric", "Component", "Geometric"],
+    ["classic", "Classic", "Classic"],
+    ["woofer", "Speaker", "Bass woofer"],
+  ]
+    .map(([mode, symbol, label]) => {
+      const active = mode === "woofer" ? woofer : visualMode === mode;
+      return button(
+        "visualizer",
+        symbol,
+        "",
+        "icon",
+        `data-mode="${mode}" aria-label="${label} visualizer" aria-pressed="${active}" title="${active ? "Turn off" : "Turn on"} ${label} visualizer"`,
+      );
+    })
+    .join("");
 }
 const themeButton = () =>
   ib("theme", dark() ? "Sun" : "Moon", dark() ? "Light mode" : "Dark mode");
@@ -675,14 +701,16 @@ function render() {
       current(),
       state.items[incoming?.id] || next(),
       spectrum,
-      !!deck && effects,
+      !!deck && (visualMode !== "off" || woofer),
       () =>
         pending && deck
           ? (deck.pos - pending.at) / (pending.end - pending.at)
           : 0,
+      visualMode,
+      woofer,
     );
   nav.innerHTML =
-    (host ? visualizerButton() : "") +
+    (host ? visualizerButtons() : "") +
     themeButton() +
     button("invite", "QrCode", state.code, "help") +
     button("profile", "", esc(me.avatar), "avatar", 'aria-label="Profile"');
@@ -728,12 +756,17 @@ function render() {
 
 function library() {
   if (!$("#query")) {
-    main.innerHTML = `<section class="card library"><h2>${ib("back", "ArrowLeft", "Player")} MusicAlien</h2><div class="tabs">${["YouTube", "SoundCloud", "Both"].map((x) => button(x, "", x, x === source ? "active" : "")).join("")}</div><form id="search"><input id="query" value="${esc(query)}" placeholder="Search songs or artists" required maxlength="150">${button("submit", "Search", "Search", "primary")}</form>
+    main.innerHTML = `<section class="card library"><h2>${ib("back", "ArrowLeft", "Player")} MusicAlien</h2><div class="tabs">${["YouTube", "SoundCloud", "Party Library"].map((x) => button(x === "Party Library" ? "saved" : x, "", x)).join("")}</div><form id="search"><input id="query" value="${esc(query)}" placeholder="Search songs or artists" maxlength="150">${button("submit", "Search", "Search", "primary")}</form>
  ${host ? '<div class="extras">' + button("upload", "Upload", "Local audio") + button("demo", "Disc3", "Load demo set") + '<input type="file" id="file" accept="audio/*" multiple hidden></div>' : ""}
- <p>Only add music you have permission to download.</p><div id="results"></div></section>`;
+ <p id="permission">Only add music you have permission to download.</p><div id="results"></div></section>`;
     $("#search").onsubmit = (e) => {
       e.preventDefault();
-      search();
+      if (!showSaved) search();
+    };
+    $("#query").oninput = (e) => {
+      if (!showSaved) return;
+      libraryQuery = e.target.value;
+      savedTracks();
     };
     if (host)
       $("#file").onchange = (e) => {
@@ -750,22 +783,27 @@ function library() {
         go("player");
       };
   }
-  const saved = Object.values(state.items).filter(
-    (t) => t.id !== state.now && !state.queue.includes(t.id),
-  );
+  const active = showSaved ? "saved" : source;
+  for (const tab of document.querySelectorAll(".tabs button")) {
+    const selected = tab.dataset.act === active;
+    tab.classList.toggle("active", selected);
+    tab.setAttribute("aria-pressed", String(selected));
+  }
+  const input = $("#query");
+  const placeholder = showSaved
+    ? "Filter party tracks"
+    : "Search songs or artists";
+  input.placeholder = placeholder;
+  input.setAttribute("aria-label", placeholder);
+  $("#search button").hidden = showSaved;
+  $("#permission").hidden = showSaved;
+  if (showSaved) {
+    input.value = libraryQuery;
+    savedTracks();
+    return;
+  }
   $("#results").innerHTML =
-    (saved.length
-      ? "<h3>Party library</h3>" +
-        saved
-          .map(
-            (t) =>
-              `<div class="row item" data-id="${t.id}">${info(t)}${t.failed ? button("retry", "", "Retry") : t.ready ? "" : progress(t)}${button("enqueue", "Plus", "Queue")}</div>`,
-          )
-          .join("")
-      : "") +
-    "<p>" +
-    esc(message) +
-    "</p>" +
+    (message ? "<p>" + esc(message) + "</p>" : "") +
     results
       .map((x, i) => {
         const t = Object.values(state.items).find((t) => t.url === x.url),
@@ -775,37 +813,46 @@ function library() {
       .join("");
   paint();
 }
+function savedTracks() {
+  const filter = libraryQuery.trim().toLowerCase();
+  const saved = Object.values(state.items).filter(
+    (t) => t.id !== state.now && !state.queue.includes(t.id),
+  );
+  const matches = saved.filter((t) =>
+    (t.title + " " + t.artist).toLowerCase().includes(filter),
+  );
+  $("#results").innerHTML = matches.length
+    ? matches
+        .map((t) => {
+          const duration = durationLabel(
+            t.ready ? t.duration * 1000 : t.estimatedMs,
+          );
+          return `<div class="row item" data-id="${t.id}">${info(t, duration)}${t.failed ? button("retry", "", "Retry") : t.ready ? "" : progress(t)}${button("enqueue", "Plus", "Queue")}</div>`;
+        })
+        .join("")
+    : saved.length
+      ? "<p>No matching tracks.</p>"
+      : "<p>Played tracks and saved downloads will appear here when they’re out of the queue.</p>";
+  paint();
+}
 async function search() {
   const id = ++serial;
   query = $("#query").value.trim();
-  if (!query) return;
   results = [];
-  message = "Searching…";
+  message = query ? "Searching…" : "";
   library();
-  const sources = source === "Both" ? ["SoundCloud", "YouTube"] : [source],
-    errors = [];
-  let remaining = sources.length;
-  await Promise.all(
-    sources.map(async (provider) => {
-      const rows = await new Promise((ok) =>
-        socket
-          .timeout(48000)
-          .emit("search", query, provider, (err, v) => ok(v)),
-      );
-      if (serial !== id) return;
-      if (rows) results.push(...rows);
-      else errors.push(provider);
-      remaining--;
-      message = errors.length
-        ? errors.join(" and ") + " unavailable. Try again."
-        : remaining
-          ? "Searching…"
-          : results.length
-            ? ""
-            : "No tracks found.";
-      if (page === "search") library();
-    }),
+  if (!query) return;
+  const rows = await new Promise((ok) =>
+    socket.timeout(48000).emit("search", query, source, (err, v) => ok(v)),
   );
+  if (serial !== id) return;
+  results = rows || [];
+  message = !rows
+    ? source + " unavailable. Try again."
+    : rows.length
+      ? ""
+      : "No tracks found.";
+  if (page === "search" && !showSaved) library();
 }
 function go(where) {
   page = where;
@@ -871,11 +918,16 @@ document.addEventListener("click", async (e) => {
   switch (a) {
     case "visualizer":
       if (!host) return;
-      effects = !effects;
-      localStorage.djVisualizer = effects ? "on" : "off";
+      if (el.dataset.mode === "woofer") {
+        woofer = !woofer;
+        localStorage.djWoofer = woofer ? "on" : "off";
+      } else {
+        visualMode = visualMode === el.dataset.mode ? "off" : el.dataset.mode;
+        localStorage.djVisualizer = visualMode;
+      }
       render();
       nav
-        .querySelector('[data-act="visualizer"]')
+        .querySelector(`[data-mode="${el.dataset.mode}"]`)
         .focus({ preventScroll: true });
       return;
     case "awake":
@@ -961,13 +1013,17 @@ document.addEventListener("click", async (e) => {
       return go("player");
     case "YouTube":
     case "SoundCloud":
-    case "Both":
-      source = a;
-      document
-        .querySelectorAll(".tabs button")
-        .forEach((b) => b.classList.toggle("active", b.dataset.act === a));
-      if ($("#query").value.trim()) search();
-      return;
+      if (showSaved) $("#query").value = query;
+      showSaved = false;
+      if (source !== a) {
+        source = a;
+        return search();
+      }
+      return library();
+    case "saved":
+      if (!showSaved) query = $("#query").value;
+      showSaved = true;
+      return library();
     case "download":
     case "add":
       socket.emit("add", results[row.dataset.index], a === "add");

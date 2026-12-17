@@ -124,13 +124,24 @@ const { chromium } = require("playwright"),
     assert.equal(await g.locator("#visualizer").count(), 0);
     await h.waitForSelector("#visualizer");
     assert.equal(await g.locator('[data-act="visualizer"]').count(), 0);
-    const toggle = h.getByRole("button", { name: "Visualizer", exact: true });
-    const initial = await toggle.getAttribute("aria-pressed");
-    await toggle.click();
-    assert.notEqual(await toggle.getAttribute("aria-pressed"), initial);
+    const liquid = h.getByRole("button", {name: "Liquid visualizer"});
+    const geometric = h.getByRole("button", {name: "Geometric visualizer"});
+    const classic = h.getByRole("button", {name: "Classic visualizer"});
+    const woofer = h.locator('[data-mode="woofer"]');
+    assert.equal(await woofer.getAttribute("aria-pressed"), "false");
+    await woofer.click();
+    for (const [toggle, other] of [[classic, liquid],[geometric, classic],[liquid, geometric]]) {
+      await toggle.click();
+      assert.equal(await toggle.getAttribute("aria-pressed"), "true");
+      assert.equal(await other.getAttribute("aria-pressed"), "false");
+    }
+    await liquid.click();
+    assert.equal(await liquid.getAttribute("aria-pressed"), "false");
+    assert.equal(await woofer.getAttribute("aria-pressed"), "true");
+    await woofer.click();
+    assert.equal(await woofer.getAttribute("aria-pressed"), "false");
     assert(await h.locator("#visualizer").isVisible());
-    await toggle.click();
-    assert.equal(await toggle.getAttribute("aria-pressed"), initial);
+    await liquid.click();
     assert.deepEqual(await h.locator("#visualizer").boundingBox(), {
       x: 0, y: 0, ...h.viewportSize(),
     });
@@ -229,18 +240,31 @@ const { chromium } = require("playwright"),
     await click(h, "play");
     console.log("Offline transition and guest resync passed");
     await click(g, "library");
+    assert.deepEqual(await g.locator(".tabs button").allTextContents(), [
+      "YouTube", "SoundCloud", "Party Library",
+    ]);
+    assert.equal(await g.locator("#results .item").count(), 0);
+    await click(g, "saved");
+    await g.fill("#query", "orbital");
+    assert.equal(await g.locator("#results .item").count(), 1);
+    await g.screenshot({path: "library.png"});
     await click(g, "enqueue");
+    await g.waitForFunction(() => !document.querySelector("#results .item"));
     await h.waitForFunction(() =>
       document.querySelector(".queue .credit")?.textContent.includes("👩🏽‍🚀 Alex"),
     );
     await click(g, "back");
     await g.screenshot({ path: "guest.png", fullPage: true });
     await click(g, "library");
+    await click(g, "YouTube");
+    assert.equal(await g.inputValue("#query"), "");
     await g.fill("#query", "creative commons");
     await click(g, "submit");
-    await g.waitForSelector(".SoundCloud", { timeout: 50000 });
-    await g.waitForSelector(".YouTube", { timeout: 55000 });
     for (const provider of ["YouTube", "SoundCloud"]) {
+      if (provider === "SoundCloud") await click(g, provider);
+      await g.waitForSelector("." + provider, { timeout: 55000 });
+      assert.equal(await g.locator(provider === "YouTube" ? ".SoundCloud" : ".YouTube").count(), 0);
+      assert.equal(await g.locator("#results [data-act=enqueue]").count(), 0);
       const duration = await g
         .locator("." + provider)
         .first()

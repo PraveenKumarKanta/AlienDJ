@@ -425,6 +425,16 @@ canvas {
 }
 .tabs button {
   flex: 1;
+  transition: transform 0.15s;
+}
+@media (max-width: 380px) {
+  .library .tabs button {
+    font-size: 12px;
+    padding-inline: 3px;
+  }
+  .library .tabs {
+    gap: 4px;
+  }
 }
 .tabs,
 #search,
@@ -987,10 +997,17 @@ button.awake[data-status="blocked"][aria-pressed="true"] {
 }
 
 nav [data-act="visualizer"][aria-pressed="true"] {
-  outline: 1px solid currentColor;
-  outline-offset: -1px;
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
 }
-@media (max-width: 390px) {
+.visualizing nav [data-act="visualizer"][aria-pressed="true"] {
+  outline-color: var(--green);
+  filter: drop-shadow(0 1px 2px #171320aa);
+}
+@media (max-width: 540px) {
+  .inside nav:has([data-mode="woofer"]) {
+    gap: 4px;
+  }
   .inside header:has([data-act="visualizer"]) {
     gap: 4px;
     padding-inline: 6px;
@@ -1005,8 +1022,16 @@ nav [data-act="visualizer"][aria-pressed="true"] {
     gap: 3px;
   }
 }
-@media (max-width: 345px) {
+@media (max-width: 440px) {
   .inside header:has([data-act="visualizer"]) .brand {
     font-size: 0;
+  }
+}
+@media (max-width: 375px) {
+  .inside nav:has([data-mode="woofer"]) .icon {
+    padding: 4px;
+  }
+  .inside nav:has([data-mode="woofer"]) .help svg {
+    display: none;
   }
 }
