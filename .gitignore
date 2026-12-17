@@ -1,0 +1,14 @@
+node_modules/
+public/app.js
+client.bundle.js
+*.log
+*.png
+.build/
+.runtime/
+dist/
+packaging/app.zip
+__pycache__/
+live.js
+ytcheck.js
+.env
+.DS_Store
