@@ -371,25 +371,43 @@ function context() {
   }
   return ctx;
 }
+async function hostFile(endpoint, id) {
+  const response = await fetch("/" + endpoint + "/" + state.code + "/" + id, {
+    headers: { authorization: me.token },
+  });
+  if (!response.ok)
+    throw Error("Host file unavailable (" + response.status + ")");
+  return response;
+}
 async function load(t) {
   loading.add(t.id);
   try {
     const c = context();
-    let data;
+    let data, summary;
     if (t.source === "Demo") data = demo(c, Number(t.url));
     else {
       const file =
         t.source === "File"
           ? files.get(t.url)
-          : await (
-              await fetch("/audio/" + state.code + "/" + t.id, {
-                headers: { authorization: me.token },
-              })
-            ).blob();
+          : await (await hostFile("audio", t.id)).blob();
       if (t.source !== "YouTube") readCover(t.id, file);
-      data = await c.decodeAudioData(await file.arrayBuffer());
+      if (t.longSet) {
+        const samples = new Int16Array(
+          await (await hostFile("analysis", t.id)).arrayBuffer(),
+        );
+        // One 16-bit mono sample per millisecond, independent of playback quality.
+        summary = analyze(
+          {
+            duration: samples.length / 1000,
+            sampleRate: 1000,
+            getChannelData: () => samples,
+          },
+          32768,
+        );
+        data = file;
+      } else data = await c.decodeAudioData(await file.arrayBuffer());
     }
-    const a = analyze(data);
+    const a = summary ?? analyze(data);
     buffers.set(t.id, data);
     analysis.set(t.id, a);
     if (joined) action("ready", t.id, a);
@@ -515,7 +533,7 @@ function advance() {
 socket.on("state", () => (advancing = false));
 function pulse() {
   if (!host || !deck || !current() || advancing) return;
-  if (pending ? deck.pos >= pending.end : deck.pos >= current().end)
+  if (deck.audio?.ended || deck.pos >= (pending?.end ?? current().end))
     return advance();
   if (
     !pending &&
@@ -819,7 +837,7 @@ function trim(t) {
       preview?.stop();
       context().resume();
       preview = new Deck(ctx, buffers.get(t.id), +start.value);
-      preview.src.stop(ctx.currentTime + (+end.value - +start.value));
+      preview.stopAfter(+end.value - +start.value);
       return;
     }
     if (a === "up" || a === "down")

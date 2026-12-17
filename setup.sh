@@ -60,7 +60,7 @@ python3 -c 'import sys; sys.exit("Python 3.10+ is required") if sys.version_info
 python3 -m venv "${venv_args[@]}" .runtime/venv
 "${pip_cmd[@]}" install --disable-pip-version-check --require-hashes -r requirements.txt
 npm ci --omit=dev --no-fund --no-audit
-.runtime/venv/bin/python -c 'import yt_dlp, mutagen'
+.runtime/venv/bin/python -c 'import yt_dlp_ejs,yt_dlp, mutagen'
 ffmpeg -version >/dev/null
 node -e 'require("esbuild").buildSync({entryPoints:["src/app.js"],bundle:true,write:false})'
 chmod +x start.sh

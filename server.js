@@ -118,10 +118,19 @@ async function download(r, t) {
   jobs++;
   try {
     if (!rooms.has(r.code)) return;
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "aliendj-"));
-    r.dirs.push(dir);
-    if (t.source === "SoundCloud")
-      Object.assign(t, await music.resolveTrack(t.url));
+    let dir = r.dirs.get(t.id);
+    if (!dir) {
+      dir = await fs.mkdtemp(path.join(os.tmpdir(), "aliendj-"));
+      r.dirs.set(t.id, dir);
+    }
+    if (t.source === "SoundCloud") {
+      // Metadata scraping is optional. Still respect explicit availability errors.
+      try {
+        Object.assign(t, await music.resolveTrack(t.url));
+      } catch (err) {
+        if (err.friendly && !err.missingMetadata) throw err;
+      }
+    }
     const file = await music.prepare(
       dir,
       t,
@@ -134,34 +143,50 @@ async function download(r, t) {
                   (p.bytes / (p.total || p.estimate) || p.part / p.parts || 0),
               )
             : p.stage === "encode"
-              ? 86 + Math.round((10 * p.ms) / (t.duration || 300000))
+              ? 86 +
+                Math.round(
+                  (10 * p.ms) / (t.duration || t.estimatedMs || 300000),
+                )
               : p.stage === "tagging"
                 ? 97
                 : 1;
-        t.progress = Math.min(98, Math.max(progress, t.progress));
+        const value = Math.min(
+          p.stage === "fetch" ? 85 : 98,
+          Math.max(progress, t.progress),
+        );
+        if (!Number.isFinite(value) || value <= t.progress) return;
+        t.progress = value;
         io.to(r.code).emit("progress", t.id, t.progress);
       },
-      AbortSignal.timeout(360000),
+      r.controller.signal,
     );
+    const analysis = path.join(dir, "analysis.pcm");
+    const durationMs = (await fs.stat(analysis)).size / 2;
+    if (!durationMs) throw Error("No audio samples");
+    t.longSet = durationMs >= 900000;
+    t.estimatedMs = durationMs;
+    if (!t.longSet) await fs.unlink(analysis).catch(() => {});
     r.files.set(t.id, file);
     t.loaded = true;
     t.progress = 99;
   } catch (e) {
     console.warn(e.message.slice(-350));
     t.failed = true;
-    t.error = e.message.includes("403")
-      ? t.source + " denied download (403)"
-      : "Download failed";
+    t.error = music.failureMessage(e, t.source);
   } finally {
     jobs--;
     waiting.shift()?.();
     sync(r);
   }
 }
-app.get("/audio/:code/:id", (req, res) => {
+app.get(["/audio/:code/:id", "/analysis/:code/:id"], (req, res) => {
   let r = rooms.get(req.params.code),
     file = r?.files.get(req.params.id);
   if (!file || req.headers.authorization !== r.host) return res.sendStatus(403);
+  if (req.path.startsWith("/analysis/")) {
+    if (!r.items[req.params.id].longSet) return res.sendStatus(404);
+    return res.sendFile(path.join(path.dirname(file), "analysis.pcm"));
+  }
   res.sendFile(file);
 });
 io.on("connection", (s) => {
@@ -190,7 +215,8 @@ io.on("connection", (s) => {
         items: Object.create(null),
         queue: [],
         files: new Map(),
-        dirs: [],
+        dirs: new Map(),
+        controller: new AbortController(),
         now: null,
         pos: 0,
         mix: null,
@@ -344,9 +370,8 @@ io.on("connection", (s) => {
         if (!t?.failed || !valid[t.source]) return;
         t.failed = false;
         t.error = "";
-        t.loaded = false;
-        t.progress = 0;
-        download(r, t);
+        t.progress = t.loaded ? 99 : 0;
+        if (!t.loaded) download(r, t);
         break;
       case "queue":
         if (!t || index >= 0 || t.id === r.now) return;
@@ -460,7 +485,8 @@ io.on("connection", (s) => {
     setTimeout(() => {
       if (!r.users.size && rooms.get(r.code) === r) {
         rooms.delete(r.code);
-        for (const dir of r.dirs)
+        r.controller.abort();
+        for (const dir of r.dirs.values())
           fs.rm(dir, { recursive: true, force: true }).catch(() => {});
       }
     }, 1800000).unref();

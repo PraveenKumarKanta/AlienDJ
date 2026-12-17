@@ -1,4 +1,4 @@
-export function analyze(buffer) {
+export function analyze(buffer, scale = 1) {
   const data = buffer.getChannelData(0),
     step = Math.round(buffer.sampleRate / 100),
     n = Math.ceil(data.length / step);
@@ -13,7 +13,7 @@ export function analyze(buffer) {
     let energy = 0,
       sub = 0;
     for (let j = i * step; j < Math.min(data.length, (i + 1) * step); j++) {
-      const v = data[j];
+      const v = data[j] / scale;
       low += (v - low) * alpha;
       subLow += (low - subLow) * alpha;
       sub += subLow * subLow;
@@ -159,16 +159,43 @@ export class Deck {
     this.ctx = ctx;
     this.start = start;
     this.when = when;
-    this.src = ctx.createBufferSource();
-    this.src.buffer = buffer;
+    if (buffer instanceof Blob) {
+      this.url = URL.createObjectURL(buffer);
+      this.audio = new Audio(this.url);
+      this.audio.preload = "auto";
+      this.audio.currentTime = start;
+      this.src = ctx.createMediaElementSource(this.audio);
+    } else {
+      this.src = ctx.createBufferSource();
+      this.src.buffer = buffer;
+    }
     this.gain = ctx.createGain();
     this.filter = ctx.createBiquadFilter();
     this.filter.frequency.value = Math.min(20000, ctx.sampleRate * 0.45);
     this.filter.Q.value = -3;
     this.src.connect(this.filter).connect(this.gain).connect(destination);
-    this.src.start(when, start);
+    if (!this.audio) this.src.start(when, start);
+    else {
+      // Schedule against the audio clock so an OS suspension also pauses the set.
+      this.resume = () => {
+        clearTimeout(this.timer);
+        if (ctx.state !== "running") return this.audio.pause();
+        const delay = this.when - ctx.currentTime;
+        if (delay > 0.005) {
+          this.timer = setTimeout(this.resume, delay * 1000);
+          return;
+        }
+        this.audio.play().catch((err) => {
+          if (err.name !== "AbortError")
+            console.warn("Set playback failed", err);
+        });
+      };
+      ctx.addEventListener("statechange", this.resume);
+      this.resume();
+    }
   }
   get pos() {
+    if (this.audio) return this.audio.currentTime;
     return this.start + Math.max(0, this.ctx.currentTime - this.when);
   }
   fade(incoming, time, length) {
@@ -200,8 +227,21 @@ export class Deck {
     this.gain.gain.value = 1;
     this.filter.frequency.value = 20;
   }
+  stopAfter(seconds) {
+    if (!this.audio) this.src.stop(this.ctx.currentTime + seconds);
+    else this.stopTimer = setTimeout(() => this.stop(), seconds * 1000);
+  }
   stop() {
-    this.src.stop();
+    if (this.audio) {
+      clearTimeout(this.timer);
+      clearTimeout(this.stopTimer);
+      this.ctx.removeEventListener("statechange", this.resume);
+      this.audio.pause();
+      this.audio.removeAttribute("src");
+      this.audio.load();
+      URL.revokeObjectURL(this.url);
+      this.src.disconnect();
+    } else this.src.stop();
     this.gain.disconnect();
   }
 }

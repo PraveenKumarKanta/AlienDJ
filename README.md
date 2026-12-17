@@ -70,7 +70,9 @@ On Windows the server requests that the system stay awake during playback. The s
 
 For a source checkout, use Node 24, Python 3.10+, FFmpeg and npm ci. Install requirements.txt in a virtual environment. Set ALIENDJ_PYTHON and ALIENDJ_FFMPEG to absolute paths if they are outside PATH. No separate MusicAlien checkout is needed. The bridge adapts the MusicAlien catalog, metadata tagging and conversion code. Run npm test with the server running and Chrome installed. Run `node wake.test.js` to exercise the screen wake lock, Wi-Fi fallback and simulated interruptions. The main test renders audio offline, exercises two browser sessions and checks live search. Search and downloads depend on provider access. A provider can reject downloads even when search works.
 
-Party state is in memory. Server restart ends parties. Imported files stay in the host tab, so refreshing loses access to those files. Online audio is staged in temporary folders on the server. Rooms expire 30 minutes after everyone leaves while the server is running. Abrupt shutdown may leave temporary files behind. Keep sets modest as decoded audio is held in browser memory.
+Party state is in memory. Server restart ends parties. Imported files stay in the host tab, so refreshing loses access to those files. Online audio is staged in temporary folders on the server. Rooms expire 30 minutes after everyone leaves while the server is running. Abrupt shutdown may leave temporary files behind. Downloads allow source files up to 1 GiB. Downloading and conversion each stop after five minutes without progress. Retry can resume a partial download in the same party when the provider supports it. Leave enough host storage for both the original and the converted audio.
+
+For online tracks of 15 minutes or more, the browser plays the compressed MP3 and analyzes a compact mono waveform. Shorter tracks and local imports still decode into browser memory. To check download recovery with a local test fixture, run `node --test download.test.js` with FFmpeg and the project's Python environment available.
 
 ## Desktop builds
 

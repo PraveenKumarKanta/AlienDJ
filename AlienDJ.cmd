@@ -8,7 +8,7 @@ if not exist "node_modules\express" goto fail
 if not exist ".runtime\win\Scripts\python.exe" python -m venv .runtime\win
 set "ALIENDJ_PYTHON=%CD%\.runtime\win\Scripts\python.exe"
 if not exist "%ALIENDJ_PYTHON%" goto fail
-"%ALIENDJ_PYTHON%" -c "import yt_dlp, mutagen, imageio_ffmpeg" >nul 2>nul
+"%ALIENDJ_PYTHON%" -c "import yt_dlp_ejs,yt_dlp, mutagen, imageio_ffmpeg" >nul 2>nul
 if errorlevel 1 (
   "%ALIENDJ_PYTHON%" -m pip install -r requirements.txt || goto fail
   "%ALIENDJ_PYTHON%" -m pip install imageio-ffmpeg==0.8.2 || goto fail

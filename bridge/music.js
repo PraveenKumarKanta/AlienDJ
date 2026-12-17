@@ -3,22 +3,37 @@ const path = require("node:path");
 
 const { spawn } = require("node:child_process");
 const { createInterface } = require("node:readline");
-function run(command, args, options, onLine) {
+function run(command, args, { idleMs, ...options }, onLine) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, {
       ...options,
       windowsHide: true,
       stdio: ["ignore", "pipe", "pipe"],
     });
-    let error = "";
+    let error = "",
+      stalled = false;
+    const watchdog =
+      idleMs &&
+      setTimeout(() => {
+        stalled = true;
+        child.kill();
+      }, idleMs);
+    const progress = () => {
+      if (!stalled) watchdog?.refresh();
+    };
     child.stderr.on("data", (chunk) => {
       error = (error + chunk).slice(-1000);
     });
-    createInterface({ input: child.stdout }).on("line", onLine);
-    child.on("error", reject);
-    child.on("close", (code) =>
-      code === 0 ? resolve() : reject(Error(error || "Audio process stopped")),
+    createInterface({ input: child.stdout }).on("line", (line) =>
+      onLine(line, progress),
     );
+    child.on("error", reject);
+    child.on("close", (code) => {
+      clearTimeout(watchdog);
+      if (stalled) reject(Error("Transfer stalled"));
+      else if (code === 0) resolve();
+      else reject(Error(error || "Audio process stopped"));
+    });
   });
 }
 const python =
@@ -139,7 +154,12 @@ async function resolveTrack(link) {
       number: parseInt(p.track_number) || undefined,
     };
   }
-  fail("Couldn’t find this track. Check the link or use its full public URL.");
+  throw Object.assign(
+    Error(
+      "Couldn’t find this track. Check the link or use its full public URL.",
+    ),
+    { friendly: true, missingMetadata: true },
+  );
 }
 const env = {
   ...process.env,
@@ -181,6 +201,10 @@ async function artwork(dir, urls, signal) {
 }
 async function prepare(dir, track, format, report, signal) {
   report({ stage: "connect", track });
+  let downloaded = 0,
+    encoded = 0,
+    source,
+    tooLarge = false;
   await run(
     python,
     [
@@ -191,9 +215,25 @@ async function prepare(dir, track, format, report, signal) {
       "--js-runtimes",
       "node:" + process.execPath,
       "--max-filesize",
-      "100M",
+      "1G",
+      "--match-filter",
+      "!is_live",
+      "--continue",
+      "--part",
+      "--socket-timeout",
+      "30",
+      "--retries",
+      "10",
+      "--fragment-retries",
+      "10",
+      "--extractor-retries",
+      "3",
+      "--retry-sleep",
+      "http:exp=1:20",
+      "--retry-sleep",
+      "fragment:exp=1:20",
+      "--abort-on-unavailable-fragments",
       "--quiet",
-      "--no-warnings",
       "--no-cache-dir",
       "--progress",
       "--newline",
@@ -201,7 +241,7 @@ async function prepare(dir, track, format, report, signal) {
       "0.3",
       "--no-simulate",
       "--print",
-      "before_dl:SOURCE %(acodec)s %(abr)s",
+      "before_dl:SOURCE %(acodec)s %(abr)s %(filesize)s",
       "--progress-template",
       "download:BYTES %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s %(progress.speed)s %(progress.eta)s %(progress.fragment_index)s %(progress.fragment_count)s",
       ...(path.isAbsolute(ffmpeg) ? ["--ffmpeg-location", ffmpeg] : []),
@@ -209,16 +249,25 @@ async function prepare(dir, track, format, report, signal) {
       "bestaudio/best",
       "-o",
       "source.%(ext)s",
+      "--print",
+      "after_move:COMPLETE %(filepath)s",
       track.url,
     ],
-    { cwd: dir, signal, env, timeout: 240000 },
-    (line) => {
+    { cwd: dir, signal, env, idleMs: 5 * 60_000 },
+    (line, progress) => {
       const [key, ...values] = line.trim().split(/\s+/);
-      if (key === "SOURCE")
+      if (key === "COMPLETE") source = path.basename(values.join(" "));
+      if (key === "SOURCE") {
+        tooLarge = Number(values[2]) > 1024 ** 3;
         report({ stage: "source", codec: values[0], rate: Number(values[1]) });
+      }
       if (key === "BYTES") {
         const [bytes, total, estimate, speed, eta, part, parts] =
           values.map(Number);
+        if (bytes > downloaded) {
+          downloaded = bytes;
+          progress();
+        }
         report({
           stage: "fetch",
           bytes,
@@ -232,8 +281,9 @@ async function prepare(dir, track, format, report, signal) {
       }
     },
   );
-  const source = (await fs.readdir(dir)).find((f) => /^source\.\w+$/.test(f));
-  if (!source) throw Error("Missing audio");
+  if (tooLarge) fail("Track exceeds 1 GiB limit");
+  if (!source || !/^source\.\w+$/.test(source) || source.endsWith(".part"))
+    throw Error("No completed audio file");
   const options = {
     mp3: ["-c:a", "libmp3lame", "-q:a", "2"],
     wav: ["-c:a", "pcm_s16le"],
@@ -243,6 +293,7 @@ async function prepare(dir, track, format, report, signal) {
   await run(
     ffmpeg,
     [
+      "-y",
       "-v",
       "error",
       "-progress",
@@ -256,11 +307,26 @@ async function prepare(dir, track, format, report, signal) {
       "-metadata",
       "artist=" + track.artist,
       "audio." + format,
+      // Compact mono waveform for long sets. Playback uses the full-quality MP3.
+      "-map",
+      "0:a:0",
+      "-ac",
+      "1",
+      "-ar",
+      "1000",
+      "-f",
+      "s16le",
+      "analysis.pcm",
     ],
-    { cwd: dir, signal, timeout: 180000 },
-    (line) => {
-      if (line.startsWith("out_time_us="))
-        report({ stage: "encode", ms: Number(line.split("=")[1]) / 1000 });
+    { cwd: dir, signal, idleMs: 5 * 60_000 },
+    (line, progress) => {
+      if (!line.startsWith("out_time_us=")) return;
+      const ms = Number(line.split("=")[1]) / 1000;
+      if (ms > encoded) {
+        encoded = ms;
+        progress();
+        report({ stage: "encode", ms });
+      }
     },
   );
   report({ stage: "tagging" });
@@ -273,6 +339,34 @@ async function prepare(dir, track, format, report, signal) {
     () => {},
   );
   report({ stage: "tagged", art });
+  await fs.unlink(path.join(dir, source)).catch(() => {});
   return path.join(dir, "audio." + format);
 }
-module.exports = { catalog, prepare, resolveTrack, env, python };
+function failureMessage(e, source) {
+  if (e.friendly) return e.message;
+  const msg = e.message;
+  if (/no space left|ENOSPC|disk full/i.test(msg)) return "Host storage full";
+  if (/stalled|timed? out|connection reset|network is unreachable/i.test(msg))
+    return "Connection interrupted. Retry to resume.";
+  if (/429|too many requests/i.test(msg))
+    return source + " rate limit. Retry later.";
+  if (/sign in|not a bot|login required/i.test(msg))
+    return source + " requires sign-in";
+  if (/403|forbidden/i.test(msg)) return source + " denied download (403)";
+
+  if (/max.filesize|larger than|max file size/i.test(msg))
+    return "Track exceeds 1 GiB limit";
+  if (/format is not available|no audio samples/i.test(msg))
+    return "No playable audio";
+  if (/unavailable|private video|not available/i.test(msg))
+    return source + " track unavailable";
+  return "Download failed. Retry or check the host log.";
+}
+module.exports = {
+  failureMessage,
+  catalog,
+  prepare,
+  resolveTrack,
+  env,
+  python,
+};

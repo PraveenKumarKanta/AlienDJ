@@ -141,7 +141,7 @@ func binaries(root string) (string, string, string) {
 }
 func check(root string) error {
 	node, python, ffmpeg := binaries(root)
-	for _, cmd := range []*exec.Cmd{exec.Command(node, "--version"), exec.Command(python, "-c", "import yt_dlp,mutagen"), exec.Command(ffmpeg, "-version")} {
+	for _, cmd := range []*exec.Cmd{exec.Command(node, "--version"), exec.Command(python, "-c", "import yt_dlp_ejs,yt_dlp,mutagen"), exec.Command(ffmpeg, "-version")} {
 		cmd.Env = append(os.Environ(), "PYTHONPATH="+filepath.Join(root, "lib"), "PYTHONNOUSERSITE=1")
 		if msg, err := cmd.CombinedOutput(); err != nil {
 			return fmt.Errorf("%s: %v %s", cmd.Path, err, msg)
