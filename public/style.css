@@ -985,3 +985,28 @@ button.awake[data-status="blocked"][aria-pressed="true"] {
     font-size: 13px;
   }
 }
+
+nav [data-act="visualizer"][aria-pressed="true"] {
+  outline: 1px solid currentColor;
+  outline-offset: -1px;
+}
+@media (max-width: 390px) {
+  .inside header:has([data-act="visualizer"]) {
+    gap: 4px;
+    padding-inline: 6px;
+  }
+  .inside header:has([data-act="visualizer"]) .brand {
+    font-size: 18px;
+    gap: 3px;
+  }
+  .inside nav:has([data-act="visualizer"]) .help {
+    padding-inline: 5px;
+    font-size: 12px;
+    gap: 3px;
+  }
+}
+@media (max-width: 345px) {
+  .inside header:has([data-act="visualizer"]) .brand {
+    font-size: 0;
+  }
+}

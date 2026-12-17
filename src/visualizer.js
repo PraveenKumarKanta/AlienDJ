@@ -104,7 +104,32 @@ function poster(title) {
   return art;
 }
 
-const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+// Shuffle without replacement. Give every scene its own scale, symmetry and
+// lifetime. The transition clock runs only while the host is listening.
+const bag = [];
+let pattern = -1,
+  following,
+  morph = 0,
+  elapsed = 0,
+  lifetime = 0;
+function pick(previous) {
+  if (!bag.length) bag.push(0, 1, 2, 3, 4);
+  const choices = bag.filter((mode) => mode !== previous);
+  const mode = choices[Math.floor(Math.random() * choices.length)];
+  bag.splice(bag.indexOf(mode), 1);
+  return mode + Math.random() * 0.99;
+}
+function evolve(dt, energy) {
+  elapsed += dt * (0.85 + 0.65 * energy);
+  if (!lifetime || elapsed >= lifetime) {
+    pattern = following ?? pick(-1);
+    following = pick(Math.floor(pattern));
+    elapsed = 0;
+    lifetime = 13 + Math.random() * 12;
+  }
+  const u = Math.max(0, 1 - (lifetime - elapsed) / 5);
+  morph = u * u * (3 - 2 * u);
+}
 let canvas,
   draw,
   frame,
@@ -136,7 +161,6 @@ export function visualize(track, next, analyser, playing, blend) {
       refresh();
     });
     new ResizeObserver(refresh).observe(canvas);
-    reduced.addEventListener("change", refresh);
     document.addEventListener("visibilitychange", refresh);
   }
   canvas.hidden = false;
@@ -153,7 +177,7 @@ function paint(now) {
   frame = null;
   if (!scene || document.hidden) return;
   const { track, next, analyser, playing, blend } = scene;
-  const animate = playing && analyser && !reduced.matches;
+  const animate = playing && analyser;
   if (animate) {
     refresh();
     if (now - last < 32) return;
@@ -175,7 +199,9 @@ function paint(now) {
     const low = Math.min(1, 1.35 * energy(35, 160));
     bass += (low - bass) * (low > bass ? 0.82 : 0.25);
     treble += (energy(1800, 6800) - treble) * 0.45;
-    phase += Math.min(0.07, (now - last) / 1000) * (0.45 + bass + treble);
+    const dt = Math.min(0.1, (now - last) / 1000);
+    evolve(dt, bass + treble);
+    phase += dt * (0.45 + bass + treble);
   } else bass = treble = 0;
   last = now;
   const w = canvas.clientWidth,
@@ -217,13 +243,43 @@ function fallback(canvas) {
     }
     fill(a, 1);
     if (m) fill(b, m);
+    if (!low && !high) return;
+    // A lighter geometric overlay for devices without WebGL.
+    c.save();
+    c.translate(w / 2, h / 2);
+    c.globalCompositeOperation = "screen";
+    for (const [style, weight] of [
+      [pattern, 1 - morph],
+      [following, morph],
+    ]) {
+      if (!weight) continue;
+      c.globalAlpha = weight * Math.min(0.55, low * 0.45 + high);
+      const n = 3 + Math.floor(style),
+        size = Math.min(w, h);
+      c.strokeStyle = `hsl(${t * 22 + style * 67} 95% 72%)`;
+      c.lineWidth = 1.6;
+      for (let j = 1; j <= 20; j++) {
+        const radius = size * (j / 23 + low * 0.06);
+        c.beginPath();
+        for (let i = 0; i < n; i++) {
+          const a =
+            (i * 2 * Math.PI) / n +
+            t * 0.17 +
+            j * 0.18 * Math.sin(t * 0.23 + style);
+          c.lineTo(radius * Math.cos(a), radius * Math.sin(a));
+        }
+        c.closePath();
+        c.stroke();
+      }
+    }
+    c.restore();
   };
 }
 
 const fragment = `
 precision highp float;
 uniform sampler2D first,second;
-uniform float time,bass,highs,progress,aspect,ratioA,ratioB;
+uniform float time,bass,highs,progress,aspect,ratioA,ratioB,styleA,styleB,morph;
 varying vec2 uv;
 vec2 cover(vec2 p,float ratio){
   return .5+p*min(vec2(1.),vec2(aspect/ratio,ratio/aspect));
@@ -232,24 +288,69 @@ vec3 art(vec2 p,float fade){
   return mix(texture2D(first,cover(p,ratioA)).rgb,texture2D(second,cover(p,ratioB)).rgb,fade);
 }
 mat2 turn(float a){return mat2(cos(a),-sin(a),sin(a),cos(a));}
+// xy samples the mirrored art, z carries luminous contours.
+vec3 motif(vec2 q,float style,float pulse){
+  float seed=fract(style);
+  float t=time*(.45+.32*seed)+seed*13.;
+  vec2 v=turn(.21*t)*q*(.8+.65*seed);
+  float r=length(v);
+  float a=atan(v.y,v.x+.00001);
+  float arms=4.+floor(seed*7.);
+  if(style<1.){
+    float sector=6.283185/arms;
+    float angle=abs(mod(a,sector)-.5*sector);
+    vec2 k=r*vec2(cos(angle),sin(angle));
+    vec2 f=k*3.;
+    float glow=0.;
+    for(int i=0;i<3;i++){
+      f=turn(.65+.2*sin(t*.45))*abs(f)*1.6-vec2(1.,.72);
+      glow+=.016/(.023+abs(length(f)-.65-.15*pulse));
+    }
+    return vec3(k,glow);
+  }
+  if(style<2.){
+    // Curving interference bands
+    vec2 f=v;
+    for(int i=1;i<=3;i++){
+      float n=float(i);
+      f+=.14/n*sin(f.yx*(4.+n)+vec2(t,-t*.73)*n);
+    }
+    return vec3(f,.047/(.055+abs(sin(19.*f.x+7.*f.y+t))));
+  }
+  if(style<3.){
+    // Spiral rosette
+    float spiral=a*arms+sin(r*6.-t)*3.+t;
+    float petal=cos(spiral);
+    vec2 k=turn(r*3.+.15*petal)*v;
+    return vec3(k,.045/(.06+abs(sin(23.*r+2.*petal-t))));
+  }
+  if(style<4.){
+    // Nested, mirrored diamonds
+    vec2 k=abs(fract(v*(2.+seed)+.5)-.5);
+    float d=k.x+k.y+.1*sin(t+8.*r);
+    return vec3(k,.037/(.046+abs(sin(11.*d+t))));
+  }
+  // Liquid refraction from two drifting ripple sources
+  vec2 offset=.32*vec2(sin(t*.81),cos(t*.53));
+  vec2 waves=sin(vec2(length(v-offset),length(v+offset))*24.-t*2.);
+  return vec3(v+waves*.076,.06/(.08+abs(waves.x+waves.y)));
+}
 void main(){
   vec2 p=uv-.5;
+  if(bass+highs==0. && progress==0.){
+    gl_FragColor=vec4(texture2D(first,cover(p,ratioA)).rgb,1.);
+    return;
+  }
   vec2 q=p*vec2(aspect,1.);
   float r=length(q);
   float level=min(1.,bass+highs*2.);
   float pulse=sin(23.*r-5.*time);
   p*=1.-bass*(.08+.025*pulse);
   p+=.005*bass*vec2(sin(time*36.),cos(time*29.));
-  // Fold a rotating sector into a sixfold mirror, then repeat at smaller scales.
-  float sector=1.047198;
-  float angle=abs(mod(atan(q.y,q.x+.00001)+time*.14,sector)-.5*sector);
-  vec2 k=r*vec2(cos(angle),sin(angle));
-  vec2 f=k*3.;
-  float lines=0.;
-  for(int i=0;i<3;i++){
-    f=turn(.65+.2*sin(time*.45))*abs(f)*1.6-vec2(1.,.72);
-    lines+=.016/(.023+abs(length(f)-.65-.15*pulse));
-  }
+  vec3 shape=motif(q,styleA,pulse);
+  if(morph>0.)shape=mix(shape,motif(q,styleB,pulse),morph);
+  vec2 k=shape.xy;
+  float lines=shape.z;
   float field=.5+.24*sin(9.*k.x+time+sin(17.*k.y))+.21*sin(20.*k.y-2.*time)+.05*pulse;
   float fade=smoothstep(.35*field,.65+.35*field,progress);
   vec3 color=art(p,fade);
@@ -311,6 +412,9 @@ function renderer(surface) {
     "aspect",
     "ratioA",
     "ratioB",
+    "styleA",
+    "styleB",
+    "morph",
   ].map(uniform);
   const max = Math.min(2048, gl.getParameter(gl.MAX_TEXTURE_SIZE));
   const uploads = ["first", "second"].map((name, i) => {
@@ -348,6 +452,9 @@ function renderer(surface) {
       canvas.width / canvas.height,
       a.width / a.height,
       b.width / b.height,
+      pattern,
+      following ?? 0,
+      morph,
     ].forEach((value, i) => gl.uniform1f(uniforms[i], value));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };

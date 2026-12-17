@@ -123,6 +123,14 @@ const { chromium } = require("playwright"),
     assert.equal(await g.locator("audio").count(), 0);
     assert.equal(await g.locator("#visualizer").count(), 0);
     await h.waitForSelector("#visualizer");
+    assert.equal(await g.locator('[data-act="visualizer"]').count(), 0);
+    const toggle = h.getByRole("button", { name: "Visualizer", exact: true });
+    const initial = await toggle.getAttribute("aria-pressed");
+    await toggle.click();
+    assert.notEqual(await toggle.getAttribute("aria-pressed"), initial);
+    assert(await h.locator("#visualizer").isVisible());
+    await toggle.click();
+    assert.equal(await toggle.getAttribute("aria-pressed"), initial);
     assert.deepEqual(await h.locator("#visualizer").boundingBox(), {
       x: 0, y: 0, ...h.viewportSize(),
     });
@@ -190,7 +198,7 @@ const { chromium } = require("playwright"),
     console.log("Party, trim and mix passed");
     await h.locator("#wave").click({
       position: {
-        x: await h.locator("#wave").evaluate((e) => e.clientWidth * 0.91),
+        x: (await h.locator("#wave").boundingBox()).width * 0.91,
         y: 24,
       },
     });

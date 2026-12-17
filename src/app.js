@@ -34,10 +34,19 @@ import {
   SlidersHorizontal,
 } from "lucide";
 import { paintAwake, toggleAwake } from "./awake";
-import { Moon, Sun, RefreshCw, Monitor } from "lucide";
+import {
+  Sparkles,
+  Image as StillImage,
+  Moon,
+  Sun,
+  RefreshCw,
+  Monitor,
+} from "lucide";
 import { picker, attachPicker } from "./avatars";
 import { analyze, plan, Deck, demo, autoPlan } from "./audio";
 const icons = {
+  Sparkles,
+  Image: StillImage,
   Monitor,
   Moon,
   Sun,
@@ -132,6 +141,25 @@ document.documentElement.classList.toggle(
   "dark",
   localStorage.djTheme === "dark",
 );
+const motionPreference = matchMedia("(prefers-reduced-motion: reduce)");
+let effects =
+  localStorage.djVisualizer === undefined
+    ? !motionPreference.matches
+    : localStorage.djVisualizer === "on";
+motionPreference.addEventListener("change", () => {
+  effects = !motionPreference.matches && localStorage.djVisualizer !== "off";
+  if (host && state) render();
+});
+function visualizerButton() {
+  const title = effects ? "Turn off visualizer" : "Turn on visualizer";
+  return button(
+    "visualizer",
+    effects ? "Sparkles" : "Image",
+    "",
+    "icon",
+    `aria-label="Visualizer" aria-pressed="${effects}" title="${title}"`,
+  );
+}
 const themeButton = () =>
   ib("theme", dark() ? "Sun" : "Moon", dark() ? "Light mode" : "Dark mode");
 const buffers = new Map(),
@@ -629,13 +657,14 @@ function render() {
       current(),
       state.items[incoming?.id] || next(),
       spectrum,
-      !!deck,
+      !!deck && effects,
       () =>
         pending && deck
           ? (deck.pos - pending.at) / (pending.end - pending.at)
           : 0,
     );
   nav.innerHTML =
+    (host ? visualizerButton() : "") +
     themeButton() +
     button("invite", "QrCode", state.code, "help") +
     button("profile", "", esc(me.avatar), "avatar", 'aria-label="Profile"');
@@ -665,9 +694,10 @@ function render() {
   tick();
   if (host && t)
     $("#wave").onclick = (e) => {
+      const { left, width } = e.currentTarget.getBoundingClientRect();
       const pos = Math.max(
         t.start,
-        Math.min(t.end - 0.1, (e.offsetX / e.target.clientWidth) * t.duration),
+        Math.min(t.end - 0.1, ((e.clientX - left) / width) * t.duration),
       );
       if (deck) play(pos);
       else {
@@ -821,6 +851,15 @@ document.addEventListener("click", async (e) => {
     row = el.closest("[data-id]"),
     id = row?.dataset.id;
   switch (a) {
+    case "visualizer":
+      if (!host) return;
+      effects = !effects;
+      localStorage.djVisualizer = effects ? "on" : "off";
+      render();
+      nav
+        .querySelector('[data-act="visualizer"]')
+        .focus({ preventScroll: true });
+      return;
     case "awake":
       return toggleAwake();
     case "theme":
